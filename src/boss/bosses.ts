@@ -28,6 +28,27 @@ export interface CycleBoss {
   finisher?: Finisher
 }
 
+/** 快到門檻時的一段提前提示 */
+export interface HpWarning {
+  /** 離門檻還剩幾個百分點就提示 */
+  lead: number
+  text: string
+  /** 哪幾個門檻有這段提示 */
+  thresholds: number[]
+  /** 進到這段時響幾聲，聽聲音就分得出是哪一段 */
+  beeps: number
+}
+
+/** 過了最後一個門檻之後的固定循環：每次機制前先有一段動畫，動畫完才開始倒數 */
+export interface FinalCycle {
+  /** 動畫之後倒數幾秒出招 */
+  interval: number
+  /** 跨過最後一個門檻後的動畫秒數 */
+  firstDelay: number
+  /** 之後每次出招後的動畫秒數 */
+  delay: number
+}
+
 // 血量門檻模板的王：關鍵不是時間而是血量，掉到門檻就會出招
 export interface HpBoss {
   id: string
@@ -35,8 +56,10 @@ export interface HpBoss {
   mechanic: 'hp'
   /** 會出招的血量百分比，由高到低 */
   thresholds: number[]
-  /** 過了最後一個門檻之後，機制改成固定幾秒一輪 */
-  finalCycle?: number
+  warnings?: HpWarning[]
+  finalCycle?: FinalCycle
+  /** 跨過門檻時隊友放的護盾，冷卻幾秒 */
+  shieldCooldown?: number
 }
 
 // 只看血條與輸出，沒有機制要算
@@ -72,7 +95,13 @@ export const BOSSES: Boss[] = [
     name: '阿卡伊農',
     mechanic: 'hp',
     thresholds: [80, 60, 40, 20],
-    finalCycle: 70, // 20% 以下改成每 70 秒一次
+    warnings: [
+      { lead: 5, text: '主教可後撤，準備使用復活', thresholds: [80, 60, 40], beeps: 1 },
+      { lead: 3, text: '主教準備開盾', thresholds: [80, 60, 40, 20], beeps: 2 },
+    ],
+    // 過 20% 後動畫 15 秒才開始倒數 70 秒；之後每次出招動畫 5 秒再倒數 70 秒
+    finalCycle: { interval: 70, firstDelay: 15, delay: 5 },
+    shieldCooldown: 80, // 主教護盾
   },
   { id: 'dps', name: '效率推估', mechanic: 'dps' },
 ]

@@ -23,6 +23,7 @@ import MechanicPanels from './MechanicPanels.vue'
 import CycleEvents from './CycleEvents.vue'
 import AnchorRow from './AnchorRow.vue'
 import { startHotkeyBridge, requestOpenShortcuts, bindings, extensionReady } from '../hotkey/bridge'
+import { capturing, startCapture } from '../hp/capture'
 import { slotsOf } from '../hotkey/slots'
 
 // 計時推進與音效只有一份（在 boss/session），面板不管開幾份都讀它
@@ -68,12 +69,9 @@ function applyPipSize(win: Window) {
   resizePip(win, pipSize.value)
 }
 
-async function togglePip() {
-  if (pipBody.value) {
-    ;(pipBody.value.ownerDocument.defaultView as Window | null)?.close()
-    pipBody.value = null
-    return
-  }
+// 關閉靠小視窗自己的關閉鈕，pagehide 會把 pipBody 清掉
+async function openPip() {
+  if (pipBody.value) return
   pipResizedByUser.value = false
   pipIgnoreResizeUntil = Date.now() + 600 // 開窗本身也會發 resize
   const win = await openPipWindow(pipSize.value)
@@ -87,6 +85,9 @@ async function togglePip() {
   await nextTick()
   keepFitted(win)
 }
+
+// 「開始」卡片要做的都做完了沒；瀏覽器不支援抬頭顯示時只看擷取
+const ready = computed(() => capturing.value && (!!pipBody.value || !canPip))
 
 // 換王就換尺寸。要等 DOM 換完再調，不然量到的還是上一隻王的版面
 watch(pipSize, async () => {
@@ -179,19 +180,42 @@ const events = computed(() => upcomingEvents(reflectState.value, params.value, n
       <button v-if="needsSetup" type="button" class="btn btn-sm hotkey-setup" @click="requestOpenShortcuts">
         設定快捷鍵
       </button>
-      <a v-if="!extensionReady" class="btn btn-sm hotkey-install"
+      <!-- 選用功能，大多數人不會裝：不跟必做的步驟搶眼 -->
+      <a v-if="!extensionReady" class="btn btn-sm btn-ghost hotkey-install"
         href="https://github.com/UnRealSKY/maplestory-toolkit/releases/latest/download/maplestory-toolkit-hotkeys.zip"
-        title="下載後解壓縮，到 chrome://extensions 用「載入未封裝項目」選那個資料夾">安裝快捷鍵 ↗</a>
-      <button v-if="canPip" type="button" class="btn btn-sm" @click="togglePip">
-        {{ pipBody ? '關閉抬頭顯示' : '抬頭顯示（子母畫面）' }}
-      </button>
+        title="下載後解壓縮，到 chrome://extensions 用「載入未封裝項目」選那個資料夾">安裝快捷鍵（選用）↗</a>
       <label class="sound-toggle">
         <input v-model="soundOn" type="checkbox" /> 聲音提醒
       </label>
     </div>
 
+    <!-- 開打前要做的事。兩步都做完就收起來；擷取停了或抬頭顯示關了會再出現 -->
+    <div v-if="!ready" class="card start-card">
+      <h3>開始</h3>
+      <ol class="start-steps">
+        <li>
+          <button type="button" class="btn btn-sm" :class="capturing ? 'step-done' : 'btn-primary'"
+            :disabled="capturing" @click="startCapture()">
+            {{ capturing ? '✓ 已擷取畫面' : '① 擷取畫面' }}
+          </button>
+          <span class="step-note">選遊戲視窗，才讀得到王血量與遊戲計時</span>
+        </li>
+        <li v-if="canPip">
+          <button type="button" class="btn btn-sm" :class="pipBody ? 'step-done' : 'btn-primary'"
+            :disabled="!!pipBody" @click="openPip">
+            {{ pipBody ? '✓ 已開啟抬頭顯示' : '② 開啟抬頭顯示' }}
+          </button>
+          <span class="step-note">浮在遊戲上面的小視窗，打王時不用切視窗</span>
+        </li>
+        <li v-else class="step-note">② 抬頭顯示：這個瀏覽器不支援，請用 Chrome 或 Edge</li>
+      </ol>
+    </div>
+
     <!-- 主視窗這一份 -->
     <MechanicPanels />
+
+    <!-- 遊戲計時獨立一張：每隻王都用得到，不跟時間表擠在同一個標題列 -->
+    <div class="card clock-card"><AnchorRow /></div>
 
     <!-- 抬頭顯示那一份：同一份狀態、另一套排版 -->
     <Teleport v-if="pipBody" :to="pipBody">
@@ -206,8 +230,6 @@ const events = computed(() => upcomingEvents(reflectState.value, params.value, n
       <div class="card">
         <div class="section-head">
           <h3>接下來</h3>
-          <div class="spacer" />
-          <AnchorRow />
         </div>
         <p v-if="reflectState.phase === 'idle'" class="muted">按「反盾開始」後這裡會列出接下來的事件。</p>
         <ul v-else class="event-list">
@@ -271,6 +293,12 @@ const events = computed(() => upcomingEvents(reflectState.value, params.value, n
 .page-head h2 { margin: 0; font-size: 20px; font-weight: 680; }
 .page-head .spacer { flex: 1; }
 .dispel-presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.start-card h3 { margin: 0 0 10px; }
+.start-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.start-steps li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.step-note { font-size: 12.5px; color: var(--text-muted); }
+.step-done, .step-done:disabled { border-color: var(--success); color: var(--success); background: var(--success-soft); opacity: 1; }
+.clock-card { padding-top: 10px; padding-bottom: 10px; }
 /* 它是連結但長得像按鈕，底線拿掉 */
 .hotkey-install { text-decoration: none; }
 .sound-toggle { display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--text-muted); cursor: pointer; }

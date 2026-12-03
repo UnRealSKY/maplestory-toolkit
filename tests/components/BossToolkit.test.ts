@@ -10,6 +10,7 @@ import { BOSS_KEY, OVERRIDES_KEY } from '#src/storageKeys'
 import { bossId, overrides, dispelDuration, resetSession } from '#src/boss/session'
 import { DEFAULT_DISPEL_DURATION, BOSSES as ALL_BOSSES } from '#src/boss/bosses'
 import { setHpNow, clearHpNow } from '#src/hp/current'
+import { justHit } from '#src/hp/thresholdState'
 
 // 元件是從網址讀「現在在看哪隻王」的，所以測試也得給它一份 router。
 // 每個測試各自建一份，上一個測試留下的網址不會漏過來。
@@ -79,6 +80,15 @@ describe('BossToolkit 選王', () => {
     expect(presets[0].classes()).not.toContain('boss-on')
     await numberInputs(w)[3].setValue(17)
     expect(w.findAll('.dispel-preset').every((b) => !b.classes().includes('boss-on'))).toBe(true)
+  })
+
+  it('開始卡片列出開打前要做的事', async () => {
+    const { w } = await mountToolkit()
+    const card = w.find('.start-card')
+    expect(card.exists()).toBe(true)
+    expect(card.text()).toContain('① 擷取畫面')
+    // 測試環境沒有子母畫面 API：說清楚要換瀏覽器，而不是默默少一步
+    expect(card.text()).toContain('這個瀏覽器不支援')
   })
 
   it('計時中鎖住換王，重置後解鎖', async () => {
@@ -338,6 +348,31 @@ describe('對齊遊戲計時後顯示的是時間，而且不會一直跳', () =
     }
   })
 
+  it('沒對齊時寫明「尚未對齊」，對齊後寫明已對齊', async () => {
+    const { w } = await mountToolkit()
+    expect(w.find('.anchor-hint').text()).toBe('尚未對齊：時間以 +秒數 顯示')
+    await align(w, '12:00')
+    expect(w.find('.anchor-hint').exists()).toBe(false)
+    expect(w.find('.anchor-ok-mark').text()).toBe('✓ 已對齊')
+  })
+
+  it('格式不對時說出來，不是按了沒反應；改輸入框就收掉', async () => {
+    const { w } = await mountToolkit()
+    await align(w, '1200')
+    expect(w.find('.anchor-bad').text()).toBe('格式不對，請打 mm:ss')
+    expect(w.find('.anchor-hint').exists()).toBe(true) // 沒對上就還是沒對齊
+    await w.find('.anchor-input').setValue('12:0')
+    expect(w.find('.anchor-bad').exists()).toBe(false)
+  })
+
+  it('格式不對不會蓋掉已經對好的時間', async () => {
+    const { w } = await mountToolkit()
+    await align(w, '12:00')
+    await align(w, 'abc')
+    expect(w.find('.anchor-bad').exists()).toBe(true)
+    expect(w.find('.game-clock').text()).toBe('12:00')
+  })
+
   it('反盾：可輸出到顯示遊戲時間，倒數走動時那個時刻不動', async () => {
     vi.useFakeTimers()
     try {
@@ -431,12 +466,30 @@ describe('阿卡伊農：血量掉到門檻就提醒', () => {
     expect(w.find('.chip-hp').text()).toBe('目前 93.5%')
   })
 
-  it('進到提前量之內就轉成警戒色', async () => {
+  it('進到提前量之內就轉成警戒色，標題寫要做什麼', async () => {
     const { w } = await mountToolkit()
     await pickBoss(akaironChip(w))
     setHpNow(84, 0.5, Date.now())
     await nextTick()
     expect(w.find('.phase-panel').classes()).toContain('phase-warn')
+    expect(w.find('.phase-title').text()).toBe('主教可後撤，準備使用復活')
+    setHpNow(82.5, 0.5, Date.now())
+    await nextTick()
+    expect(w.find('.phase-title').text()).toBe('主教準備開盾')
+  })
+
+  it('回血回到過過的門檻上方，不再提示那個門檻', async () => {
+    const { w } = await mountToolkit()
+    await pickBoss(akaironChip(w))
+    setHpNow(81, 0.5, Date.now())
+    await nextTick()
+    setHpNow(79, 0.5, Date.now())
+    await nextTick()
+    justHit.value = null
+    setHpNow(81, 0.5, Date.now())
+    await nextTick()
+    expect(w.find('.phase-title').text()).toBe('下一個 60%')
+    expect(w.find('.phase-panel').classes()).not.toContain('phase-warn')
   })
 
   it('跨過門檻時標記已過並顯示機制來了', async () => {
@@ -450,7 +503,7 @@ describe('阿卡伊農：血量掉到門檻就提醒', () => {
     expect(w.findAll('.mark')[0].classes()).toContain('done')
   })
 
-  it('跨過門檻後開始算已過多久——隊友技能冷卻靠這個反推', async () => {
+  it('跨過門檻後倒數主教護盾冷卻 80 秒，好了顯示可用', async () => {
     vi.useFakeTimers()
     try {
       const { w } = await mountToolkit()
@@ -459,24 +512,46 @@ describe('阿卡伊農：血量掉到門檻就提醒', () => {
       await nextTick()
       setHpNow(79, 0.5, Date.now())
       await nextTick()
-      expect(w.find('.chip-since').text()).toBe('離 80% 已過 0:00')
-      vi.advanceTimersByTime(95_000)
+      expect(w.find('.chip-shield-cd').text()).toBe('主教護盾 剩 80s')
+      vi.advanceTimersByTime(30_000)
       await nextTick()
-      expect(w.find('.chip-since').text()).toBe('離 80% 已過 1:35')
+      expect(w.find('.chip-shield-cd').text()).toBe('主教護盾 剩 50s')
+      vi.advanceTimersByTime(51_000)
+      await nextTick()
+      expect(w.find('.chip-shield-ok').text()).toBe('主教護盾 ✓ 可用')
     } finally {
       vi.useRealTimers()
     }
   })
 
-  it('還沒跨過任何門檻時不顯示已過多久', async () => {
+  it('護盾冷卻可以手動微調', async () => {
+    vi.useFakeTimers()
+    try {
+      const { w } = await mountToolkit()
+      await pickBoss(akaironChip(w))
+      setHpNow(81, 0.5, Date.now())
+      await nextTick()
+      setHpNow(79, 0.5, Date.now())
+      await nextTick()
+      const [minus, plus] = w.findAll('.shield .nudge')
+      await plus.trigger('click')
+      await plus.trigger('click')
+      await minus.trigger('click')
+      expect(w.find('.chip-shield-cd').text()).toBe('主教護盾 剩 81s')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('還沒跨過任何門檻時不顯示護盾', async () => {
     const { w } = await mountToolkit()
     await pickBoss(akaironChip(w))
     setHpNow(93, 0.5, Date.now())
     await nextTick()
-    expect(w.find('.chip-since').exists()).toBe(false)
+    expect(w.find('.shield').exists()).toBe(false)
   })
 
-  it('跨過 20% 後開始 70 秒循環，到點自動接下一輪', async () => {
+  it('跨過 20% 後動畫 15 秒、倒數 70 秒；之後每輪動畫 5 秒再倒數', async () => {
     vi.useFakeTimers()
     try {
       const { w } = await mountToolkit()
@@ -486,14 +561,20 @@ describe('阿卡伊農：血量掉到門檻就提醒', () => {
       setHpNow(19, 0.5, Date.now())
       await nextTick()
       expect(w.find('.phase-title').text()).toBe('下一次機制')
+      expect(w.find('.gap-value').text()).toBe('動畫中')
+      vi.advanceTimersByTime(15_000)
+      await nextTick()
       expect(w.find('.gap-value').text()).toBe('70s')
       vi.advanceTimersByTime(65_000)
       await nextTick()
       expect(w.find('.gap-value').text()).toBe('5s')
-      // 到點之後自己接下一輪
+      // 85 秒出招，接著 5 秒動畫
       vi.advanceTimersByTime(6_000)
       await nextTick()
-      expect(w.find('.gap-value').text()).toBe('69s')
+      expect(w.find('.gap-value').text()).toBe('動畫中')
+      vi.advanceTimersByTime(4_000)
+      await nextTick()
+      expect(w.find('.gap-value').text()).toBe('70s')
     } finally {
       vi.useRealTimers()
     }
@@ -502,7 +583,7 @@ describe('阿卡伊農：血量掉到門檻就提醒', () => {
   it('沒到 20% 之前不會出現循環倒數', async () => {
     const { w } = await mountToolkit()
     await pickBoss(akaironChip(w))
-    setHpNow(45, 0.5, Date.now())
+    setHpNow(50, 0.5, Date.now())
     await nextTick()
     expect(w.find('.phase-title').text()).toBe('下一個 40%')
     expect(w.find('.cycle-row').exists()).toBe(false)

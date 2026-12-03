@@ -10,7 +10,6 @@ export const BOSS_KEY = `${BOSS}boss`
 export const SOUND_KEY = `${BOSS}sound`
 export const OVERRIDES_KEY = `${BOSS}overrides`
 export const DISPEL_KEY = `${BOSS}dispel`
-export const HP_LEAD_KEY = `${BOSS}hp-lead`
 
 const LOOT = 'dc-loot-'
 export const RECORDS_KEY = `${LOOT}records`
@@ -28,7 +27,6 @@ const RENAMED: Array<[string, string]> = [
   ['dc-shield-sound', SOUND_KEY],
   ['dc-shield-overrides', OVERRIDES_KEY],
   ['dc-shield-dispel', DISPEL_KEY],
-  ['dc-hp-lead', HP_LEAD_KEY],
   ['dc-groups', GROUPS_KEY],
   ['dc-active-group', ACTIVE_GROUP_KEY],
   ['dc-items-source', ITEMS_SOURCE_KEY],

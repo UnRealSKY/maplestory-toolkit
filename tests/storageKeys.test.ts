@@ -1,19 +1,18 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import {
   migrateRenamedKeys, migrateRenamedBossIds,
-  BOSS_KEY, SOUND_KEY, OVERRIDES_KEY, DISPEL_KEY, HP_LEAD_KEY,
+  BOSS_KEY, SOUND_KEY, OVERRIDES_KEY, DISPEL_KEY,
   GROUPS_KEY, ACTIVE_GROUP_KEY, ITEMS_SOURCE_KEY,
 } from '#src/storageKeys'
 
 describe('舊 key 搬到新前綴', () => {
   beforeEach(() => localStorage.clear())
 
-  it('BOSS 工具箱那五個都搬過來，而且舊的清掉', () => {
+  it('BOSS 工具箱那四個都搬過來，而且舊的清掉', () => {
     localStorage.setItem('dc-shield-boss', 'cygnus')
     localStorage.setItem('dc-shield-sound', 'off')
     localStorage.setItem('dc-shield-overrides', '{"dunas":{"interval":30}}')
     localStorage.setItem('dc-shield-dispel', '12')
-    localStorage.setItem('dc-hp-lead', '8')
 
     migrateRenamedKeys()
 
@@ -21,9 +20,7 @@ describe('舊 key 搬到新前綴', () => {
     expect(localStorage.getItem(SOUND_KEY)).toBe('off')
     expect(localStorage.getItem(OVERRIDES_KEY)).toBe('{"dunas":{"interval":30}}')
     expect(localStorage.getItem(DISPEL_KEY)).toBe('12')
-    expect(localStorage.getItem(HP_LEAD_KEY)).toBe('8')
     expect(localStorage.getItem('dc-shield-boss')).toBeNull()
-    expect(localStorage.getItem('dc-hp-lead')).toBeNull()
   })
 
   it('分寶工具箱沒對齊前綴的那三個也搬', () => {

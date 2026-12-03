@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, inject, ref } from 'vue'
 import {
   capturing,
   error,
@@ -25,6 +25,7 @@ import { elapsedText } from '../hp/thresholds'
 
 // 這張卡會同時出現在主視窗與抬頭顯示，狀態全在 hp/capture 那一份，
 // 這裡只負責畫出來與接操作。
+const compact = inject<boolean>('pipCompact', false)
 const picking = ref(false)
 const lastFrame = ref('')
 
@@ -89,10 +90,18 @@ const restColor = computed(() => (nextColor.value ? `rgb(${nextColor.value})` : 
     <div class="section-head">
       <h3>王血量</h3>
       <span v-if="capturing && manualRect" class="chip chip-pending">手動範圍</span>
+      <span v-else-if="capturing && percent != null" class="chip chip-auto">✓ 已自動偵測血條</span>
       <div class="spacer" />
       <template v-if="capturing">
-        <button type="button" class="btn btn-sm" @click="startPicking">框選血條</button>
-        <button v-if="manualRect" type="button" class="btn btn-sm" @click="useManualRect(null)">自動偵測</button>
+        <!-- 讀得到血條時框選不是下一步，只是讀錯時的退路：降成連結，別讓人以為還有事要做 -->
+        <button v-if="percent != null && !manualRect" type="button" class="btn btn-sm btn-ghost pick-link"
+          @click="startPicking">{{ compact ? '手動框選' : '讀錯了？手動框選' }}</button>
+        <button v-if="manualRect" type="button" class="btn btn-sm" @click="startPicking">
+          {{ compact ? '框選' : '重新框選' }}
+        </button>
+        <button v-if="manualRect" type="button" class="btn btn-sm" @click="useManualRect(null)">
+          {{ compact ? '自動偵測' : '改回自動偵測' }}
+        </button>
         <button v-if="points.length" type="button" class="btn btn-sm"
           @click="clearHistory()">清除紀錄</button>
         <button type="button" class="btn btn-sm" @click="stopCapture()">停止</button>
@@ -103,7 +112,10 @@ const restColor = computed(() => (nextColor.value ? `rgb(${nextColor.value})` : 
     <p v-if="error" class="muted err">{{ error }}</p>
 
     <template v-if="capturing">
-      <p v-if="percent == null" class="muted no-bar">找不到血條，可以用「框選血條」直接指定範圍</p>
+      <p v-if="percent == null" class="muted no-bar">
+        還沒看到王的血條。王出現後還是找不到，再<button type="button" class="link-btn"
+          @click="startPicking">手動框選</button>
+      </p>
       <template v-else>
         <!-- 換色時上一條還高於 5%：不是打完，是換階段或換王。凍住留 10 秒，跟新的一條對照 -->
         <div v-if="previousBar" class="hp-previous">
@@ -154,6 +166,12 @@ const restColor = computed(() => (nextColor.value ? `rgb(${nextColor.value})` : 
 .section-head h3 { margin: 0; }
 .section-head .spacer { flex: 1; }
 .no-bar, .err { margin: 0; font-size: 13px; }
+.chip-auto { background: var(--success-soft); color: var(--success); }
+.pick-link { color: var(--text-muted); }
+.link-btn {
+  background: none; border: none; padding: 0; font: inherit; cursor: pointer;
+  color: var(--primary); text-decoration: underline;
+}
 
 .hp-live { display: flex; align-items: flex-start; gap: 10px; } /* 頭像頂端跟血條頂對齊，跟遊戲裡一樣 */
 .hp-main { flex: 1; min-width: 0; }

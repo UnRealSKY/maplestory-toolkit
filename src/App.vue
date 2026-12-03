@@ -70,8 +70,8 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
       </nav>
       <div class="head-actions">
         <button type="button" class="btn btn-ghost btn-sm" @click="showReadme = true">說明</button>
-        <button type="button" class="btn btn-ghost btn-sm version" title="看更新內容"
-          @click="showChangelog = true">v{{ version }}</button>
+        <button type="button" class="btn btn-ghost btn-sm version"
+          @click="showChangelog = true">更新內容 v{{ version }}</button>
       </div>
     </header>
 
@@ -358,8 +358,8 @@ button { font-family: inherit; }
 .phase-bar { height: 6px; border-radius: 999px; background: rgba(0,0,0,.08); margin: 12px auto 0; max-width: 420px; overflow: hidden; }
 .phase-bar-fill { height: 100%; background: currentColor; opacity: .45; }
 
-/* 對齊遊戲計時：反盾與女皇兩個面板共用 */
-.anchor-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+/* 對齊遊戲計時：主視窗獨立一張卡片，抬頭顯示裡塞在面板上面 */
+.anchor-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 /* 用 flex-basis 定寬：全域的 input{width:100%} 特異性較高，
    在有 spacer 的標題列裡會把輸入框整條撐開 */
 .anchor-input { flex: 0 0 130px; font-family: var(--mono); font-size: 13px; }
@@ -433,6 +433,8 @@ button { font-family: inherit; }
 /* 標題在小視窗裡是廢話，血條本身就說明一切；「下次」「60s」同理 */
 .pip-body.app .hp-card h3, .pip-body.app .until-label, .pip-body.app .cycle-interval { display: none; }
 .pip-body.app .hp-card .section-head { margin-bottom: 2px; }
+/* 偵測成功的回饋給主視窗看就夠了，小視窗那一列要留給按鈕 */
+.pip-body.app .hp-card .chip-auto { display: none; }
 .pip-body.app .hp-card .btn { padding: 3px 8px; font-size: 12px; }
 .pip-body.app .hp-bar { height: 12px; }
 .pip-body.app .hp-live { gap: 6px; }
@@ -470,7 +472,10 @@ button { font-family: inherit; }
   padding: 0 2px 3px; margin-bottom: 3px;
   background: none; border: none; box-shadow: none;
 }
-.pip-body.app .anchor-row { justify-content: flex-start; gap: 4px; flex-wrap: nowrap; }
+.pip-body.app .anchor-row { gap: 4px; flex-wrap: nowrap; }
+/* 小視窗只留輸入框、按鈕和時間：說明文字是給第一次在主視窗看的，這裡多一個字就擠掉一顆按鈕 */
+.pip-body.app .anchor-label, .pip-body.app .anchor-hint,
+.pip-body.app .anchor-ok-mark, .pip-body.app .anchor-bad { display: none; }
 /* 上面 .app input:not(…):not(…) 是 (0,3,1)，.pip-body.app .anchor-input 只有 (0,2,0) 會輸給它——
    這條之前從來沒生效過，時間那列因此高了 7px。疊到 (0,4,1) 才壓得過 */
 .pip-body.app input.anchor-input { flex: 0 0 74px; font-size: 11.5px; padding: 0 6px; height: 20px; line-height: 18px; text-align: center; }
