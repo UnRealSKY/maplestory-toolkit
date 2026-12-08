@@ -16,6 +16,8 @@ export interface ReflectBoss {
   reflectDuration: number // 反盾持續（秒）
   interval: number       // 反盾間隔（秒，實戰是「最少」這麼久）
   intervalFloat: number  // 間隔浮動（秒）：實際重施落在 interval ~ interval+float
+  /** 血量低於這個百分比才出現第一次反盾；沒填就是一開打就會出現 */
+  firstReflectHp?: number
 }
 
 // 循環模板的王：多個機制各自固定間隔，只在意多久觸發一次（不管持續多久）
@@ -23,7 +25,8 @@ export interface CycleBoss {
   id: string
   name: string
   mechanic: 'cycle'
-  cycles: Array<{ id: string; name: string; interval: number }>
+  /** startHp：血量低於這個百分比才開始出現；沒填就是一開打就會出現 */
+  cycles: Array<{ id: string; name: string; interval: number; startHp?: number }>
   /** 有回血機制的王才填：哪幾個機制會在魔消段斷輸出、要看幾秒 */
   finisher?: Finisher
 }
@@ -73,8 +76,8 @@ export type Boss = ReflectBoss | CycleBoss | HpBoss | DpsBoss
 
 export const BOSSES: Boss[] = [
   { id: 'pink-bean', name: '皮卡啾／粉豆', mechanic: 'damage-reflect', reflectDuration: 25, interval: 20, intervalFloat: 3 },
-  { id: 'dunas', name: '杜納斯', mechanic: 'damage-reflect', reflectDuration: 20, interval: 25, intervalFloat: 0 },
-  { id: 'hilla', name: '希拉', mechanic: 'damage-reflect', reflectDuration: 15, interval: 70, intervalFloat: 0 },
+  { id: 'dunas', name: '杜納斯', mechanic: 'damage-reflect', reflectDuration: 20, interval: 25, intervalFloat: 0, firstReflectHp: 95 },
+  { id: 'hilla', name: '希拉', mechanic: 'damage-reflect', reflectDuration: 15, interval: 70, intervalFloat: 0, firstReflectHp: 90 },
   {
     id: 'cygnus',
     name: '女皇',
@@ -83,8 +86,8 @@ export const BOSSES: Boss[] = [
       { id: 'damage-reflect', name: '反盾', interval: 80 },
       { id: 'pig', name: '變豬', interval: 60 },
       { id: 'jail', name: '小黑屋', interval: 90 },
-      { id: 'seal', name: '鎖潛能', interval: 90 },
-      { id: 'zombie', name: '活屍', interval: 60 },
+      { id: 'seal', name: '鎖潛能', interval: 90, startHp: 50 },
+      { id: 'zombie', name: '活屍', interval: 60, startHp: 50 },
     ],
     // 低於 11% 回血到 50%；魔消擋回血，這期間變豬、黑屋、鎖潛能會斷輸出；
     // 反盾放了無效、活屍不影響輸出，所以不列

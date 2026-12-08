@@ -6,6 +6,7 @@ import { bossId } from '#src/boss/bossId'
 import { reflectState, resetSession, onDispel } from '#src/boss/session'
 import { startInterval } from '#src/boss/damageReflect'
 import { now } from '#src/boss/clock'
+import { setHpNow, clearHpNow } from '#src/hp/current'
 
 // 皮卡啾：間隔 20、浮動 3、魔消 20 → 魔消窗口從間隔第 3 秒開始
 const T0 = 1_000_000
@@ -58,5 +59,65 @@ describe('魔消時機提醒', () => {
     expect(dispelBtn(w).classes()).toContain('dispel-now')
     await w.find('.ctrl-reflect').trigger('click') // 反盾開始
     expect(dispelBtn(w).classes()).not.toContain('dispel-now')
+  })
+})
+
+describe('血量到了還沒按反盾開始', () => {
+  const panel = (w: ReturnType<typeof mount>) => w.find('.phase-panel')
+  const resetBtnOf = (w: ReturnType<typeof mount>) => w.findAll('.ctrl').find((b) => b.text() === '重置')!
+
+  beforeEach(() => {
+    bossId.value = 'hilla' // 低於 90% 才出第一次反盾
+    resetSession()
+    clearHpNow()
+  })
+
+  it('還沒低於門檻：不閃，說明幾 % 才出', async () => {
+    setHpNow(95, null, T0)
+    const w = mount(DamageReflectPanel)
+    expect(panel(w).classes()).not.toContain('awaiting-first')
+    expect(w.find('.phase-note').text()).toContain('低於 90% 才出第一次反盾')
+  })
+
+  it('低於門檻且待機就閃，按下反盾開始就停', async () => {
+    const w = mount(DamageReflectPanel)
+    setHpNow(89, null, T0)
+    await w.vm.$nextTick()
+    expect(panel(w).classes()).toContain('awaiting-first')
+    await w.find('.ctrl-reflect').trigger('click')
+    expect(panel(w).classes()).not.toContain('awaiting-first')
+  })
+
+  it('沒有門檻的王（皮卡啾）不閃', async () => {
+    bossId.value = 'pink-bean'
+    resetSession()
+    setHpNow(10, null, T0)
+    const w = mount(DamageReflectPanel)
+    expect(panel(w).classes()).not.toContain('awaiting-first')
+  })
+
+  it('低於門檻時按重置就不再閃；血量回到門檻之上（新的一場）再掉下去又會閃', async () => {
+    setHpNow(80, null, T0)
+    const w = mount(DamageReflectPanel)
+    await w.find('.ctrl-reflect').trigger('click')
+    await resetBtnOf(w).trigger('click')
+    expect(panel(w).classes()).not.toContain('awaiting-first')
+    setHpNow(70, null, T0)
+    await w.vm.$nextTick()
+    expect(panel(w).classes()).not.toContain('awaiting-first')
+    setHpNow(100, null, T0)
+    await w.vm.$nextTick()
+    setHpNow(85, null, T0)
+    await w.vm.$nextTick()
+    expect(panel(w).classes()).toContain('awaiting-first')
+  })
+
+  it('門檻之上按重置不影響之後的提示', async () => {
+    setHpNow(95, null, T0)
+    const w = mount(DamageReflectPanel)
+    await resetBtnOf(w).trigger('click')
+    setHpNow(85, null, T0)
+    await w.vm.$nextTick()
+    expect(panel(w).classes()).toContain('awaiting-first')
   })
 })

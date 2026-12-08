@@ -6,7 +6,8 @@ import { cycleClocks, triggerCycle, nudgeCycle, resetCycles, anyCycleRunning } f
 import { ensureAudio } from '../boss/sound'
 import { fmtTime } from '../boss/anchor'
 import { now, touchNow } from '../boss/clock'
-import { dispelDuration } from '../boss/session'
+import { dispelDuration, hpCueMuted } from '../boss/session'
+import { hpNow } from '../hp/current'
 import SlotBadge from './SlotBadge.vue'
 
 const props = defineProps<{ boss: CycleBoss }>()
@@ -44,6 +45,16 @@ const finisherNote = computed(() => {
   return `等 ${w.waitingFor.join('、')} 觸發`
 })
 
+// 有些機制要等血量掉到某個百分比才開始出現。掉到了卻還沒按觸發，多半是漏按：
+// 那張卡閃到按下去為止
+const hp = hpNow()
+function belowStart(c: CycleBoss['cycles'][number]): boolean {
+  return c.startHp != null && hp.percent != null && hp.percent < c.startHp
+}
+function awaitingStart(c: CycleBoss['cycles'][number]): boolean {
+  return clocks[c.id] == null && belowStart(c) && !hpCueMuted.value
+}
+
 function onTrigger(id: string) {
   // 用同一個時間戳，倒數才不會在下次更新之前先閃一個大 1 秒的數字
   triggerCycle(id, touchNow())
@@ -54,6 +65,7 @@ function onNudge(id: string, deltaSec: number) {
 }
 function resetAll() {
   resetCycles(props.boss.cycles)
+  if (props.boss.cycles.some(belowStart)) hpCueMuted.value = true
 }
 
 function leftOf(id: string, interval: number): number | null {
@@ -95,7 +107,7 @@ function progress(id: string, interval: number): number {
     </div>
     <ul class="cycle-grid" :style="{ '--cycle-count': boss.cycles.length }">
       <li v-for="(c, i) in boss.cycles" :key="c.id" class="card phase-panel cycle-item"
-        :class="phaseClass(c.id, c.interval)">
+        :class="[phaseClass(c.id, c.interval), { 'awaiting-start': awaitingStart(c) }]">
         <!-- 引信：與反盾面板同一套，邊框燒短就是本輪快到了 -->
         <svg v-if="clocks[c.id] != null" class="fuse" aria-hidden="true">
           <rect pathLength="100" :stroke-dasharray="`${100 - progress(c.id, c.interval)} 100`" />
@@ -166,6 +178,14 @@ function progress(id: string, interval: number): number {
 }
 .cycle-item .phase-bar { margin-top: 10px; }
 .not-started { color: var(--text-muted); }
+/* 血量到了還沒按觸發：整張卡一秒一閃黃，按下去就停 */
+@keyframes awaiting-start {
+  50% { background: var(--warn-soft); box-shadow: inset 0 0 0 4px var(--warn); }
+}
+.cycle-item.awaiting-start { animation: awaiting-start 1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .cycle-item.awaiting-start { animation: none; background: var(--warn-soft); box-shadow: inset 0 0 0 3px var(--warn); }
+}
 .trigger { margin-top: 10px; width: 100%; padding: 8px 10px; font-size: 14px; font-weight: 650; }
 
 </style>

@@ -33,6 +33,7 @@ export { soundOn, bossId, now }
 import { anyCycleRunning, dueCycles, resetCycles } from './cycleClocks'
 import { tickFinalCycle, resetThresholds } from '../hp/thresholdState'
 import { clearHistory, previousBar } from '../hp/capture'
+import { hpNow } from '../hp/current'
 import type { CycleBoss, HpBoss } from './bosses'
 import { OVERRIDES_KEY, DISPEL_KEY } from '../storageKeys'
 
@@ -55,6 +56,27 @@ export const cycleRunning = computed(() => {
   return b.mechanic === 'cycle' && anyCycleRunning((b as CycleBoss).cycles)
 })
 
+
+/**
+ * 血量到了、該按的開始卻還沒按時面板會閃。血量已經在那之下還按了「重置」，
+ * 是使用者自己決定不照這個節奏走，這一場就不再閃；換王或血量回到所有提示門檻之上（新的一場）才解除
+ */
+export const hpCueMuted = ref(false)
+const hp = hpNow()
+watch(
+  () => hp.percent,
+  (percent) => {
+    if (!hpCueMuted.value || percent == null) return
+    const boss = currentBoss()
+    const cueHps =
+      boss.mechanic === 'damage-reflect'
+        ? [boss.firstReflectHp]
+        : boss.mechanic === 'cycle'
+          ? boss.cycles.map((c) => c.startHp)
+          : []
+    if (cueHps.every((h) => h == null || percent >= h)) hpCueMuted.value = false
+  },
+)
 
 watch(overrides, (v) => localStorage.setItem(OVERRIDES_KEY, JSON.stringify(v)), { deep: true })
 watch(dispelDuration, (v) => localStorage.setItem(DISPEL_KEY, String(v)))
@@ -175,6 +197,7 @@ export function resetHpFight(): void {
 /** 換王＝換一場，把上一隻王的計時與紀錄都清掉 */
 export function resetSession(): void {
   onResetReflect()
+  hpCueMuted.value = false
   const boss = currentBoss()
   if (boss.mechanic === 'cycle') resetCycles((boss as CycleBoss).cycles)
   resetThresholds()
