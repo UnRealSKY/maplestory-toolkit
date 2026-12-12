@@ -45,7 +45,7 @@ const finisherNote = computed(() => {
 })
 
 // 有些機制要等血量掉到某個百分比才開始出現。掉到過了卻還沒按觸發，多半是漏按：
-// 那張卡閃到按下去為止
+// 那張卡的「觸發」按鈕閃到按下去為止
 function awaitingStart(c: CycleSpec): boolean {
   return clocks[c.id] == null && hpCueReached.value.includes(c.id) && !hpCueMuted.value
 }
@@ -102,7 +102,7 @@ function progress(id: string, interval: number): number {
     </div>
     <ul class="cycle-grid" :style="{ '--cycle-count': boss.cycles.length }">
       <li v-for="(c, i) in boss.cycles" :key="c.id" class="card phase-panel cycle-item"
-        :class="[phaseClass(c.id, c.interval), { 'awaiting-start': awaitingStart(c) }]">
+        :class="phaseClass(c.id, c.interval)">
         <!-- 引信：與反盾面板同一套，邊框燒短就是本輪快到了 -->
         <svg v-if="clocks[c.id] != null" class="fuse" aria-hidden="true">
           <rect pathLength="100" :stroke-dasharray="`${100 - progress(c.id, c.interval)} 100`" />
@@ -126,7 +126,8 @@ function progress(id: string, interval: number): number {
         <div class="phase-bar">
           <div class="phase-bar-fill" :style="{ width: progress(c.id, c.interval) + '%' }" />
         </div>
-        <button type="button" class="btn ctrl trigger" @click="onTrigger(c.id)">觸發<SlotBadge :slot="i + 1" /></button>
+        <button type="button" class="btn ctrl trigger" :class="{ 'press-now': awaitingStart(c) }"
+          @click="onTrigger(c.id)">觸發<SlotBadge :slot="i + 1" /></button>
       </li>
     </ul>
 
@@ -173,13 +174,14 @@ function progress(id: string, interval: number): number {
 }
 .cycle-item .phase-bar { margin-top: 10px; }
 .not-started { color: var(--text-muted); }
-/* 血量到了還沒按觸發：整張卡一秒一閃黃，按下去就停 */
-@keyframes awaiting-start {
-  50% { background: var(--warn-soft); box-shadow: inset 0 0 0 4px var(--warn); }
+/* 血量到了還沒按觸發：那顆按鈕一秒一輪放大＋黃光，按下去就停 */
+@keyframes press-now {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(180, 83, 9, .6); background: var(--surface); }
+  50% { transform: scale(1.06); box-shadow: 0 0 0 10px rgba(180, 83, 9, 0); background: var(--warn-soft); }
 }
-.cycle-item.awaiting-start { animation: awaiting-start 1s ease-in-out infinite; }
+.trigger.press-now { animation: press-now 1s ease-in-out infinite; border-color: var(--warn); color: var(--warn); }
 @media (prefers-reduced-motion: reduce) {
-  .cycle-item.awaiting-start { animation: none; background: var(--warn-soft); box-shadow: inset 0 0 0 3px var(--warn); }
+  .trigger.press-now { animation: none; background: var(--warn-soft); box-shadow: 0 0 0 3px var(--warn); }
 }
 .trigger { margin-top: 10px; width: 100%; padding: 8px 10px; font-size: 14px; font-weight: 650; }
 

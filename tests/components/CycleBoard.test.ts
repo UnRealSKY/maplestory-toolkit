@@ -23,7 +23,7 @@ beforeEach(() => {
 const cards = (w: ReturnType<typeof mount>) => w.findAll('.cycle-item')
 const flashing = (w: ReturnType<typeof mount>) =>
   cards(w)
-    .map((c, i) => (c.classes().includes('awaiting-start') ? cygnus.cycles[i].name : null))
+    .map((c, i) => (c.find('.trigger').classes().includes('press-now') ? cygnus.cycles[i].name : null))
     .filter(Boolean)
 const card = (w: ReturnType<typeof mount>, name: string) => cards(w)[cygnus.cycles.findIndex((c) => c.name === name)]
 

@@ -19,13 +19,11 @@ import {
   onDispel,
   onResetReflect,
   onNudgeReflect,
-  bossId,
   hpCueMuted,
   hpCueReached,
   resetHpCue,
   FIRST_REFLECT_CUE,
 } from '../boss/session'
-import { reflectBossById } from '../boss/bosses'
 import { now } from '../boss/clock'
 import { ensureAudio } from '../boss/sound'
 import { fmtTime } from '../boss/anchor'
@@ -70,8 +68,7 @@ const dispelActive = computed(() => {
   return (now.value - s.phaseStart) / 1000 >= dispelWindowStart(params.value)
 })
 // 有些王要等血量掉到某個百分比才出第一次反盾。掉到過了卻還沒按「反盾開始」，
-// 多半是漏按：整塊閃到按下去為止
-const firstReflectHp = computed(() => reflectBossById(bossId.value).firstReflectHp)
+// 多半是漏按：「反盾開始」那顆按鈕閃到按下去為止——閃的就是該按的，不必另外寫字說明
 const awaitingFirst = computed(
   () => state.value.phase === 'idle' && hpCueReached.value.includes(FIRST_REFLECT_CUE) && !hpCueMuted.value,
 )
@@ -79,11 +76,6 @@ function reset() {
   onResetReflect()
   resetHpCue()
 }
-const idleNote = computed(() => {
-  if (state.value.phase !== 'idle' || firstReflectHp.value == null || hpCueMuted.value) return ''
-  if (awaitingFirst.value) return `已低於 ${firstReflectHp.value}%，反盾隨時出現，看到就按「反盾開始」`
-  return `低於 ${firstReflectHp.value}% 才出第一次反盾，看到時按「反盾開始」`
-})
 const intervalNote = computed(() => {
   if (state.value.phase !== 'interval') return ''
   if (resistLeft.value > 0) return `王的耐性還有 ${resistLeft.value} 秒，這段時間魔消擋不掉反盾`
@@ -144,7 +136,7 @@ const nextPhaseInfo = computed(() => {
 
 <template>
   <!-- 大字現況 -->
-  <div class="card phase-panel" :class="[meta.cls, { 'dispel-active': dispelActive, 'flash-early': earlyFlash, 'awaiting-first': awaitingFirst }]">
+  <div class="card phase-panel" :class="[meta.cls, { 'dispel-active': dispelActive, 'flash-early': earlyFlash }]">
     <!-- 引信：邊框繞著色塊燒短，燒完就是本階段結束 -->
     <svg v-if="state.phase !== 'idle'" class="fuse" aria-hidden="true">
       <rect pathLength="100" :stroke-dasharray="`${fuseLeft} 100`" />
@@ -176,7 +168,7 @@ const nextPhaseInfo = computed(() => {
     <div v-if="nextPhaseInfo" class="phase-next">
       下一階段：{{ nextPhaseInfo.label }} <span class="next-time">{{ nextPhaseInfo.time }}</span>
     </div>
-    <div v-if="meta.note || intervalNote || idleNote" class="phase-note">{{ intervalNote || idleNote || meta.note }}</div>
+    <div v-if="meta.note || intervalNote" class="phase-note">{{ intervalNote || meta.note }}</div>
     <div v-if="cooldownLeft > 0" class="phase-sub muted">技能冷卻 {{ cooldownLeft }} 秒</div>
     <div v-if="dispelFeedback" class="dispel-feedback" :class="dispelFeedback">
       {{ dispelFeedback === 'valid' ? '✓ 有效魔消' : '✕ 無效魔消（太早，反盾重施前就失效了）' }}
@@ -186,7 +178,8 @@ const nextPhaseInfo = computed(() => {
   <!-- 操作 -->
   <div class="card controls-card">
     <div class="controls">
-      <button type="button" class="btn ctrl ctrl-reflect" @click="startReflect">反盾開始<SlotBadge :slot="1" /></button>
+      <button type="button" class="btn ctrl ctrl-reflect" :class="{ 'press-now': awaitingFirst }"
+        @click="startReflect">反盾開始<SlotBadge :slot="1" /></button>
       <button type="button" class="btn ctrl ctrl-interval" @click="startInterval">反盾結束<SlotBadge :slot="2" /></button>
       <button type="button" class="btn ctrl ctrl-interval" @click="startBlocked">反盾阻止成功<SlotBadge :slot="3" /></button>
       <button type="button" class="btn btn-primary ctrl" :class="{ 'dispel-now': dispelActive }"
@@ -224,15 +217,16 @@ const nextPhaseInfo = computed(() => {
   50% { box-shadow: inset 0 0 0 5px var(--warn); }
 }
 .phase-panel.flash-early { animation: flash-early .33s linear 3; }
-/* 血量到了還沒按反盾開始：整塊一秒一閃黃，按下去就停 */
-@keyframes awaiting-first {
-  50% { background: var(--warn-soft); box-shadow: inset 0 0 0 5px var(--warn); }
+/* 血量到了還沒按反盾開始：那顆按鈕一秒一輪放大＋紅光，按下去就停 */
+@keyframes press-now {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(220, 38, 38, .6); background: var(--surface); }
+  50% { transform: scale(1.07); box-shadow: 0 0 0 12px rgba(220, 38, 38, 0); background: var(--danger-soft); }
 }
-.phase-panel.awaiting-first { animation: awaiting-first 1s ease-in-out infinite; }
+.ctrl.press-now { animation: press-now 1s ease-in-out infinite; }
 /* 系統設了減少動態效果：不閃，改靜態高亮 */
 @media (prefers-reduced-motion: reduce) {
-  .ctrl.dispel-now, .phase-panel.dispel-active, .phase-panel.flash-early, .phase-panel.awaiting-first { animation: none; }
-  .phase-panel.awaiting-first { background: var(--warn-soft); box-shadow: inset 0 0 0 4px var(--warn); }
+  .ctrl.dispel-now, .phase-panel.dispel-active, .phase-panel.flash-early, .ctrl.press-now { animation: none; }
+  .ctrl.press-now { background: var(--danger-soft); box-shadow: 0 0 0 3px var(--danger); }
   .ctrl.dispel-now { box-shadow: 0 0 0 3px var(--primary); }
   .phase-panel.dispel-active { box-shadow: inset 0 0 0 4px rgba(99, 102, 241, .45); }
 }
