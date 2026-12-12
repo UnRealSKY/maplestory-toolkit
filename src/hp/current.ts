@@ -10,19 +10,22 @@ export interface HpNow {
   prevPercent: number | null
   /** 最近的掉血速度（每秒百分點）；資料不足是 null */
   dps: number | null
+  /** 讀到的是哪一條血（"r,g,b"）；多條血的王 percent 只是這一條的比例 */
+  color: string | null
   updatedAt: number
 }
 
-const state = reactive<HpNow>({ percent: null, prevPercent: null, dps: null, updatedAt: 0 })
+const state = reactive<HpNow>({ percent: null, prevPercent: null, dps: null, color: null, updatedAt: 0 })
 
 export function hpNow(): HpNow {
   return state
 }
 
-export function setHpNow(percent: number | null, dps: number | null, at: number): void {
+export function setHpNow(percent: number | null, dps: number | null, at: number, color: string | null = null): void {
   state.prevPercent = state.percent
   state.percent = percent
   state.dps = dps
+  state.color = color
   state.updatedAt = at
 }
 
@@ -30,5 +33,6 @@ export function clearHpNow(): void {
   state.percent = null
   state.prevPercent = null
   state.dps = null
+  state.color = null
   state.updatedAt = 0
 }

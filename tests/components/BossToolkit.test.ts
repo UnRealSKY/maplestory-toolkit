@@ -46,10 +46,20 @@ describe('BossToolkit 選王', () => {
     resetSession()
   })
 
-  it('列出所有王，預設選第一隻', async () => {
+  it('列出所有王，最後一顆是雙卡隊友安排；預設選第一隻', async () => {
     const { w } = await mountToolkit()
-    expect(chips(w).map((c) => c.text())).toEqual(BOSSES.map((b) => b.name))
+    expect(chips(w).map((c) => c.text())).toEqual([...BOSSES.map((b) => b.name), '雙卡隊友安排'])
     expect(chips(w)[0].classes()).toContain('boss-on')
+  })
+
+  it('選雙卡隊友安排：只有它亮、王的面板收起來，選的王不變', async () => {
+    const { w, router } = await mountToolkit()
+    await pickBoss(chips(w)[chips(w).length - 1])
+    expect(router.currentRoute.value.path).toBe('/boss-toolkit/party')
+    expect(chips(w).filter((c) => c.classes().includes('boss-on')).map((c) => c.text())).toEqual(['雙卡隊友安排'])
+    expect(bossId.value).toBe(ALL_BOSSES[0].id)
+    expect(w.find('.start-card').exists()).toBe(false)
+    expect(w.find('.clock-card').exists()).toBe(false)
   })
 
   it('換王會套用該王的秒數並記住選擇', async () => {

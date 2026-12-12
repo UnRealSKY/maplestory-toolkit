@@ -7,6 +7,7 @@
 import type { ReflectParams } from './damageReflect'
 import { DEFAULT_MECHANIC } from './mechanics'
 import type { Finisher } from './cycle'
+import { isRedBar } from '../hp/history'
 
 // 反盾模板的王：一組反盾節奏
 export interface ReflectBoss {
@@ -20,13 +21,22 @@ export interface ReflectBoss {
   firstReflectHp?: number
 }
 
+export interface CycleSpec {
+  id: string
+  name: string
+  interval: number
+  /** 血量低於這個百分比才開始出現；沒填就是一開打就會出現 */
+  startHp?: number
+  /** 王有很多條不同顏色的血時，startHp 只算紅色那條 */
+  startOnRedBar?: boolean
+}
+
 // 循環模板的王：多個機制各自固定間隔，只在意多久觸發一次（不管持續多久）
 export interface CycleBoss {
   id: string
   name: string
   mechanic: 'cycle'
-  /** startHp：血量低於這個百分比才開始出現；沒填就是一開打就會出現 */
-  cycles: Array<{ id: string; name: string; interval: number; startHp?: number }>
+  cycles: CycleSpec[]
   /** 有回血機制的王才填：哪幾個機制會在魔消段斷輸出、要看幾秒 */
   finisher?: Finisher
 }
@@ -86,8 +96,9 @@ export const BOSSES: Boss[] = [
       { id: 'damage-reflect', name: '反盾', interval: 80 },
       { id: 'pig', name: '變豬', interval: 60 },
       { id: 'jail', name: '小黑屋', interval: 90 },
-      { id: 'seal', name: '鎖潛能', interval: 90, startHp: 50 },
-      { id: 'zombie', name: '活屍', interval: 60, startHp: 50 },
+      // 女皇的血有很多種顏色，紅色那條掉到 50% 以下才開始出
+      { id: 'seal', name: '鎖潛能', interval: 90, startHp: 50, startOnRedBar: true },
+      { id: 'zombie', name: '活屍', interval: 60, startHp: 50, startOnRedBar: true },
     ],
     // 低於 11% 回血到 50%；魔消擋回血，這期間變豬、黑屋、鎖潛能會斷輸出；
     // 反盾放了無效、活屍不影響輸出，所以不列
@@ -108,6 +119,12 @@ export const BOSSES: Boss[] = [
   },
   { id: 'dps', name: '效率推估', mechanic: 'dps' },
 ]
+
+/** 這個機制的出現血量到了沒。percent 是讀到的那一條血的比例，color 是那條血的顏色 */
+export function belowStartHp(c: CycleSpec, percent: number | null, color: string | null): boolean {
+  if (c.startHp == null || percent == null || percent >= c.startHp) return false
+  return !c.startOnRedBar || isRedBar(color)
+}
 
 // 套用某機制模板的王；頁面就是拿這個清單當王選單
 export function bossesOf(mechanicId: 'damage-reflect'): ReflectBoss[]

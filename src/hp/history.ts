@@ -20,6 +20,13 @@ export interface DpsSample {
 export const MAX_POINTS = 3600 // 每秒一點，撐得住一小時的長期戰
 const HUE_TOL = 25 // 同一條血只有明暗漸層，色相不會跑這麼多
 
+/** 是不是紅色的那條血。實際畫面的紅條色相落在 7~10，其他顏色的血離紅色最近的也有 60 度以上 */
+export function isRedBar(color: string | null | undefined): boolean {
+  const p = color?.split(',').map(Number)
+  if (!p || p.length !== 3 || p.some(isNaN)) return false
+  return hueDiff(hueOf(p[0], p[1], p[2]), 0) <= 20
+}
+
 /** 兩個讀數是不是同一條血。色相差太多就是換階段／換王了 */
 export function sameBar(a: string | null | undefined, b: string | null | undefined): boolean {
   if (!a || !b) return a === b

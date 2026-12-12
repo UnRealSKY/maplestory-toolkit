@@ -10,6 +10,9 @@ export const BOSS_KEY = `${BOSS}boss`
 export const SOUND_KEY = `${BOSS}sound`
 export const OVERRIDES_KEY = `${BOSS}overrides`
 export const DISPEL_KEY = `${BOSS}dispel`
+// 雙卡隊友安排的名單與排隊結果
+export const PARTY_ROSTER_KEY = `${BOSS}party-roster`
+export const PARTY_FIGHTS_KEY = `${BOSS}party-fights`
 
 const LOOT = 'dc-loot-'
 export const RECORDS_KEY = `${LOOT}records`

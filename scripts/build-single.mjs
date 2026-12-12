@@ -9,7 +9,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const OUT = 'dist-single'
-const FILE = 'maplestory-toolkit.html'
+// 檔名帶版本號：這個檔是直接傳來傳去的，下載好幾版之後光看檔名要分得出哪個是哪版。
+// 發版時 changeset version 已經先把 package.json 改成新版，這裡讀到的就是要發的那版
+const { version } = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+const FILE = `maplestory-toolkit-v${version}.html`
 
 await build({
   configFile: 'vite.config.ts',

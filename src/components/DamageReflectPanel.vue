@@ -21,9 +21,11 @@ import {
   onNudgeReflect,
   bossId,
   hpCueMuted,
+  hpCueReached,
+  resetHpCue,
+  FIRST_REFLECT_CUE,
 } from '../boss/session'
 import { reflectBossById } from '../boss/bosses'
-import { hpNow } from '../hp/current'
 import { now } from '../boss/clock'
 import { ensureAudio } from '../boss/sound'
 import { fmtTime } from '../boss/anchor'
@@ -67,17 +69,15 @@ const dispelActive = computed(() => {
   if (s.phase !== 'interval' || s.dispelValid || resistLeft.value > 0) return false
   return (now.value - s.phaseStart) / 1000 >= dispelWindowStart(params.value)
 })
-// 有些王要等血量掉到某個百分比才出第一次反盾。掉到了卻還沒按「反盾開始」，
+// 有些王要等血量掉到某個百分比才出第一次反盾。掉到過了卻還沒按「反盾開始」，
 // 多半是漏按：整塊閃到按下去為止
-const hp = hpNow()
 const firstReflectHp = computed(() => reflectBossById(bossId.value).firstReflectHp)
-const belowFirst = computed(
-  () => firstReflectHp.value != null && hp.percent != null && hp.percent < firstReflectHp.value,
+const awaitingFirst = computed(
+  () => state.value.phase === 'idle' && hpCueReached.value.includes(FIRST_REFLECT_CUE) && !hpCueMuted.value,
 )
-const awaitingFirst = computed(() => state.value.phase === 'idle' && belowFirst.value && !hpCueMuted.value)
 function reset() {
   onResetReflect()
-  if (belowFirst.value) hpCueMuted.value = true
+  resetHpCue()
 }
 const idleNote = computed(() => {
   if (state.value.phase !== 'idle' || firstReflectHp.value == null || hpCueMuted.value) return ''

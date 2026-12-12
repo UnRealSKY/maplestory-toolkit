@@ -34,7 +34,7 @@ import { anyCycleRunning, dueCycles, resetCycles } from './cycleClocks'
 import { tickFinalCycle, resetThresholds } from '../hp/thresholdState'
 import { clearHistory, previousBar } from '../hp/capture'
 import { hpNow } from '../hp/current'
-import type { CycleBoss, HpBoss } from './bosses'
+import { belowStartHp, type CycleBoss, type HpBoss } from './bosses'
 import { OVERRIDES_KEY, DISPEL_KEY } from '../storageKeys'
 
 
@@ -57,26 +57,50 @@ export const cycleRunning = computed(() => {
 })
 
 
-/**
- * 血量到了、該按的開始卻還沒按時面板會閃。血量已經在那之下還按了「重置」，
- * 是使用者自己決定不照這個節奏走，這一場就不再閃；換王或血量回到所有提示門檻之上（新的一場）才解除
- */
+// ---- 血量到了才出現的機制 ----
+// 血量掉到門檻就記下「到了」，面板在使用者按開始／觸發之前一直閃。
+// 跟阿卡伊農的門檻一樣，回血回到門檻之上不算沒到過。
+
+/** 反盾模板的王「第一次反盾」用這個 key；循環模板用機制 id */
+export const FIRST_REFLECT_CUE = 'first-reflect'
+/** 這一場已經到過出現血量的機制 */
+export const hpCueReached = ref<string[]>([])
+/** 血量在門檻之下按了「重置」：使用者自己決定不照這個節奏走，這一場不再閃 */
 export const hpCueMuted = ref(false)
 const hp = hpNow()
+
+/** 照當下這筆讀數，哪些機制在出現血量之下 */
+function hpCuesBelowNow(): string[] {
+  const boss = currentBoss()
+  const percent = hp.percent
+  if (percent == null) return []
+  if (boss.mechanic === 'damage-reflect') {
+    return boss.firstReflectHp != null && percent < boss.firstReflectHp ? [FIRST_REFLECT_CUE] : []
+  }
+  if (boss.mechanic === 'cycle') return boss.cycles.filter((c) => belowStartHp(c, percent, hp.color)).map((c) => c.id)
+  return []
+}
+
 watch(
-  () => hp.percent,
-  (percent) => {
-    if (!hpCueMuted.value || percent == null) return
-    const boss = currentBoss()
-    const cueHps =
-      boss.mechanic === 'damage-reflect'
-        ? [boss.firstReflectHp]
-        : boss.mechanic === 'cycle'
-          ? boss.cycles.map((c) => c.startHp)
-          : []
-    if (cueHps.every((h) => h == null || percent >= h)) hpCueMuted.value = false
+  () => [hp.percent, hp.color],
+  () => {
+    const fresh = hpCuesBelowNow().filter((k) => !hpCueReached.value.includes(k))
+    if (fresh.length) hpCueReached.value = [...hpCueReached.value, ...fresh]
   },
 )
+
+/**
+ * 面板的「重置」按下時呼叫。讀數在門檻之下＝打到一半，這一場不再閃；
+ * 在門檻之上或讀不到血條＝新的一場，到過的記錄一起清掉
+ */
+export function resetHpCue(): void {
+  if (hpCuesBelowNow().length) {
+    hpCueMuted.value = true
+    return
+  }
+  hpCueReached.value = []
+  hpCueMuted.value = false
+}
 
 watch(overrides, (v) => localStorage.setItem(OVERRIDES_KEY, JSON.stringify(v)), { deep: true })
 watch(dispelDuration, (v) => localStorage.setItem(DISPEL_KEY, String(v)))
@@ -197,6 +221,7 @@ export function resetHpFight(): void {
 /** 換王＝換一場，把上一隻王的計時與紀錄都清掉 */
 export function resetSession(): void {
   onResetReflect()
+  hpCueReached.value = []
   hpCueMuted.value = false
   const boss = currentBoss()
   if (boss.mechanic === 'cycle') resetCycles((boss as CycleBoss).cycles)

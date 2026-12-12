@@ -8,6 +8,7 @@ import {
   MAX_POINTS,
   etaSeconds,
   type HpPoint,
+  isRedBar,
 } from '#src/hp/history'
 
 const T0 = 1_000_000
@@ -160,5 +161,21 @@ describe('預估倒數', () => {
 
   it('還沒讀到血量也估不出來', () => {
     expect(etaSeconds(null, 2)).toBeNull()
+  })
+})
+
+describe('isRedBar', () => {
+  it('真實畫面的紅條算紅色', () => {
+    expect(isRedBar('204,34,0')).toBe(true)
+    expect(isRedBar('198,35,7')).toBe(true)
+  })
+  it('其他顏色的血不算', () => {
+    expect(isRedBar('6,200,180')).toBe(false) // 青
+    expect(isRedBar('191,31,255')).toBe(false) // 紫
+    expect(isRedBar('173,204,2')).toBe(false) // 黃綠
+  })
+  it('讀不到顏色不算', () => {
+    expect(isRedBar(null)).toBe(false)
+    expect(isRedBar('壞資料')).toBe(false)
   })
 })

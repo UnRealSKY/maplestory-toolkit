@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { CycleBoss } from '../boss/bosses'
+import type { CycleBoss, CycleSpec } from '../boss/bosses'
 import { secondsLeft, cyclesElapsed, finisherWindow } from '../boss/cycle'
 import { cycleClocks, triggerCycle, nudgeCycle, resetCycles, anyCycleRunning } from '../boss/cycleClocks'
 import { ensureAudio } from '../boss/sound'
 import { fmtTime } from '../boss/anchor'
 import { now, touchNow } from '../boss/clock'
-import { dispelDuration, hpCueMuted } from '../boss/session'
-import { hpNow } from '../hp/current'
+import { dispelDuration, hpCueMuted, hpCueReached, resetHpCue } from '../boss/session'
 import SlotBadge from './SlotBadge.vue'
 
 const props = defineProps<{ boss: CycleBoss }>()
@@ -45,14 +44,10 @@ const finisherNote = computed(() => {
   return `等 ${w.waitingFor.join('、')} 觸發`
 })
 
-// 有些機制要等血量掉到某個百分比才開始出現。掉到了卻還沒按觸發，多半是漏按：
+// 有些機制要等血量掉到某個百分比才開始出現。掉到過了卻還沒按觸發，多半是漏按：
 // 那張卡閃到按下去為止
-const hp = hpNow()
-function belowStart(c: CycleBoss['cycles'][number]): boolean {
-  return c.startHp != null && hp.percent != null && hp.percent < c.startHp
-}
-function awaitingStart(c: CycleBoss['cycles'][number]): boolean {
-  return clocks[c.id] == null && belowStart(c) && !hpCueMuted.value
+function awaitingStart(c: CycleSpec): boolean {
+  return clocks[c.id] == null && hpCueReached.value.includes(c.id) && !hpCueMuted.value
 }
 
 function onTrigger(id: string) {
@@ -65,7 +60,7 @@ function onNudge(id: string, deltaSec: number) {
 }
 function resetAll() {
   resetCycles(props.boss.cycles)
-  if (props.boss.cycles.some(belowStart)) hpCueMuted.value = true
+  resetHpCue()
 }
 
 function leftOf(id: string, interval: number): number | null {

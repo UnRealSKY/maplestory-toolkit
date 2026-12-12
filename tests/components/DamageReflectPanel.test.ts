@@ -96,17 +96,37 @@ describe('血量到了還沒按反盾開始', () => {
     expect(panel(w).classes()).not.toContain('awaiting-first')
   })
 
-  it('低於門檻時按重置就不再閃；血量回到門檻之上（新的一場）再掉下去又會閃', async () => {
+  it('回血回到門檻之上照樣閃——到過就算到過', async () => {
+    const w = mount(DamageReflectPanel)
+    setHpNow(89, null, T0)
+    await w.vm.$nextTick()
+    setHpNow(91, null, T0)
+    await w.vm.$nextTick()
+    expect(panel(w).classes()).toContain('awaiting-first')
+  })
+
+  it('低於門檻時按重置就不再閃，之後回血再掉下去也不閃', async () => {
     setHpNow(80, null, T0)
     const w = mount(DamageReflectPanel)
-    await w.find('.ctrl-reflect').trigger('click')
+    await w.vm.$nextTick()
     await resetBtnOf(w).trigger('click')
     expect(panel(w).classes()).not.toContain('awaiting-first')
+    setHpNow(92, null, T0)
+    await w.vm.$nextTick()
     setHpNow(70, null, T0)
     await w.vm.$nextTick()
     expect(panel(w).classes()).not.toContain('awaiting-first')
+  })
+
+  it('門檻之上按重置＝新的一場：上一場到過的記錄清掉，掉下去重新閃', async () => {
+    setHpNow(80, null, T0)
+    const w = mount(DamageReflectPanel)
+    await w.vm.$nextTick()
+    await resetBtnOf(w).trigger('click') // 打到一半按：不再閃
     setHpNow(100, null, T0)
     await w.vm.$nextTick()
+    await resetBtnOf(w).trigger('click') // 下一場開打前按
+    expect(panel(w).classes()).not.toContain('awaiting-first')
     setHpNow(85, null, T0)
     await w.vm.$nextTick()
     expect(panel(w).classes()).toContain('awaiting-first')

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { BOSSES, bossById, reflectBossById, setOverride, type BossOverride, type CycleBoss } from '../boss/bosses'
 import { DEFAULT_DISPEL_DURATION, DISPEL_PRESETS } from '../boss/bosses'
@@ -25,6 +25,11 @@ import AnchorRow from './AnchorRow.vue'
 import { startHotkeyBridge, requestOpenShortcuts, bindings, extensionReady } from '../hotkey/bridge'
 import { capturing, startCapture } from '../hp/capture'
 import { slotsOf } from '../hotkey/slots'
+
+// 雙卡隊友安排跟在王選單最後面，但它不是王：沒有計時、沒有血條，只在打王前排隊用。
+// 網址佔王 id 的位置（/boss-toolkit/party），選到它時 bossId 不動，抬頭顯示照樣跟著原本那隻王
+const PARTY_VIEW = 'party'
+const PartyRoster = defineAsyncComponent(() => import('./PartyRoster.vue'))
 
 // 計時推進與音效只有一份（在 boss/session），面板不管開幾份都讀它
 onMounted(startSessionLoop)
@@ -105,10 +110,16 @@ const locked = computed(() => reflectState.value.phase !== 'idle' || cycleRunnin
 // 單向的：選王只負責改網址，改完再由這個 watch 灌回去。
 const route = useRoute()
 const router = useRouter()
+const partyView = computed(() => route.params.bossId === PARTY_VIEW)
 watch(
   () => route.params.bossId as string | undefined,
   (id) => {
     if (!id) return
+    if (id === PARTY_VIEW) {
+      // 跟換王一樣：計時中不離開，免得看不到正在跑的計時
+      if (locked.value) router.replace(`/boss-toolkit/${bossId.value}`)
+      return
+    }
     // 手打的、或改版前的舊書籤：bossById 會退回預設王，網址也一起改掉，
     // 不然網址寫著一隻、畫面顯示另一隻
     const boss = bossById(id)
@@ -172,8 +183,10 @@ const events = computed(() => upcomingEvents(reflectState.value, params.value, n
       <h2>BOSS 工具箱</h2>
       <div class="boss-tabs" role="group" aria-label="選擇王">
         <button v-for="b in bosses" :key="b.id" type="button" class="btn btn-sm boss-chip"
-          :class="{ 'boss-on': b.id === bossId }" :disabled="locked" :aria-pressed="b.id === bossId"
-          @click="selectBoss(b.id)">{{ b.name }}</button>
+          :class="{ 'boss-on': b.id === bossId && !partyView }" :disabled="locked"
+          :aria-pressed="b.id === bossId && !partyView" @click="selectBoss(b.id)">{{ b.name }}</button>
+        <button type="button" class="btn btn-sm boss-chip" :class="{ 'boss-on': partyView }" :disabled="locked"
+          :aria-pressed="partyView" @click="selectBoss(PARTY_VIEW)">雙卡隊友安排</button>
       </div>
       <span v-if="locked" class="muted lock-hint">計時中無法換王——請先按「重置」</span>
       <div class="spacer" />
@@ -189,6 +202,9 @@ const events = computed(() => upcomingEvents(reflectState.value, params.value, n
       </label>
     </div>
 
+    <PartyRoster v-if="partyView" />
+
+    <template v-else>
     <!-- 開打前要做的事。兩步都做完就收起來；擷取停了或抬頭顯示關了會再出現 -->
     <div v-if="!ready" class="card start-card">
       <h3>開始</h3>
@@ -217,10 +233,14 @@ const events = computed(() => upcomingEvents(reflectState.value, params.value, n
     <!-- 遊戲計時獨立一張：每隻王都用得到，不跟時間表擠在同一個標題列 -->
     <div class="card clock-card"><AnchorRow /></div>
 
-    <!-- 抬頭顯示那一份：同一份狀態、另一套排版 -->
+    </template>
+
+    <!-- 抬頭顯示那一份：同一份狀態、另一套排版。看隊友安排時也照常顯示原本那隻王 -->
     <Teleport v-if="pipBody" :to="pipBody">
       <MechanicPanels compact />
     </Teleport>
+
+    <template v-if="!partyView">
 
     <!-- 時間表只放主視窗：小視窗塞不下，大畫面才看得到完整的接下來 -->
     <CycleEvents v-if="cycleBoss" :boss="cycleBoss" />
@@ -285,6 +305,7 @@ const events = computed(() => upcomingEvents(reflectState.value, params.value, n
         </div>
       </fieldset>
     </div>
+    </template>
   </section>
 </template>
 

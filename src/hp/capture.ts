@@ -127,7 +127,7 @@ export function scan(): void {
     if (speed != null) dpsSamples.value = pushDps(dpsSamples.value, at, speed, res.color)
   }
   // 血量門檻的機制面板讀的是這份；找不到時撐著的那幾秒也照樣給它上一次的值
-  setHpNow(res.ratio * 100, dps.value, at)
+  setHpNow(res.ratio * 100, dps.value, at, res.color)
 }
 
 export async function startCapture(): Promise<void> {
